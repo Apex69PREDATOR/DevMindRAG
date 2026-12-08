@@ -2,6 +2,7 @@ import passport from "passport";
 import  { Strategy as GitHubStrategy } from "passport-github2";
 import prisma from "./prisma";
 import dotenv from "dotenv";
+import { retry_db_operation } from "../utils/db_retry";
 dotenv.config();
 
 passport.use(
@@ -13,7 +14,7 @@ passport.use(
     },
     async (accessToken: string, refreshToken: string, profile: Record<any, any>, done: Function) => {
         try {
-            const user = await prisma.user.upsert({
+            const user = await retry_db_operation(() => prisma.user.upsert({
                 where: { githubId: profile.id },
                 update: {
                     email: profile.emails?.[0]?.value ?? "",
@@ -28,7 +29,7 @@ passport.use(
                     provider: "github",
                     oAuth:true,
                 },
-            });
+            }));
             return done(null, {accessToken, user});
         } catch (error) {
             return done(error);

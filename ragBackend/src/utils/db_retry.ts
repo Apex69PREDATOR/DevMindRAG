@@ -6,7 +6,7 @@ const isTransientDbError = (err:any):boolean=>{
     return TRANSIENT_PRISMA_CODES.has(err?.code) || err?.name ==="PrismaClientInitializationError"
 }
 
-export const retry_db_operation = async<T> (fn : ()=>Promise<T>,{tries=5,baseMs=1000}={}):Promise<T>=>{
+export const retry_db_operation = async<T> (fn : ()=>Promise<T>,{tries=4,baseMs=1000}={}):Promise<T>=>{
 
     for(let attempt=1; ;attempt++){
         try{
@@ -14,6 +14,7 @@ export const retry_db_operation = async<T> (fn : ()=>Promise<T>,{tries=5,baseMs=
         }
         catch(err){
             if(!isTransientDbError(err) || attempt>tries){
+                
                 throw err;
             }
 
