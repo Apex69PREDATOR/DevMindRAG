@@ -29,7 +29,6 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction):
     return;
   }
 
-  console.log("authMiddleware: token found", cookieToken);
 
   try {
     const payload = jwt.verify(cookieToken, process.env.JWT_SECRET as string) as AuthPayload;

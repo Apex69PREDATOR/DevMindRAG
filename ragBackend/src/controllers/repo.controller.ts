@@ -96,6 +96,12 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
         res.status(401).json({error:"Unauthorized"})
         return
     }
+    const allRepo  = await retry_db_operation(() =>prisma.repository.findMany());
+    console.log("all repo",allRepo);
+
+    console.log("id",id);
+    
+    
     const repoRecord = await retry_db_operation(() => prisma.repository.findUnique({where:{id:repoId,userId:id}}))
     if(!repoRecord){
         res.status(404).json({error:`Repository id ${repoId} not found.`})
