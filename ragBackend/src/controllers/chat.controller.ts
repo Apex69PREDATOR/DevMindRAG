@@ -4,11 +4,25 @@ import { embedText } from "../services/embedder.service";
 import { queryChunks } from "../services/quadrant.service";
 import { getLlmResponse } from "../services/llm.service";
 import { Request, Response } from "express";
+import { rewriteQuery } from "../services/queryrewrite.service";
 
 const questionSchema = z.object({
   repoId : z.string().min(1, "Repo ID is required"),
   question: z.string().min(1, "Question is required"),
 });
+
+const HISTORY_TURNS = 7;
+
+const loadChatHistory = async (repoId:string) : Promise<{question:string, answer:string}[]>=>{
+
+  const history = await prisma.chat.findMany({
+    where:{repoId},
+    select:{question:true,answer:true},
+    take : HISTORY_TURNS,
+    orderBy : {createdAt:"desc"}
+  })
+  return history.reverse()
+}
 
 export const validateRepoOwnership = async (repoId: string,userId:string):Promise<{id:string,fullName:string,status:string} | null> => {
   return await prisma.repository.findUnique({
@@ -36,16 +50,17 @@ export const askQuestion = async (req:Request,res:Response)=>{
     if(repo.status !== "ingested"){
       return res.status(400).json({message:"Repository is not ready for questions"});
     }
+    const history = await loadChatHistory(repoId);
+    const rewrittenQuestion = await rewriteQuery(question, history);
+    const queryVector = await embedText(rewrittenQuestion);
 
-    const queryVector = await embedText(validQuestion.data.question);
-    
     const searchResults = await queryChunks(queryVector, 20, repoId);
     
     if(searchResults.length==0){
       return res.status(404).json({message:"no valid code blocks found "})
     }
 
-    const {answer,sources} = await getLlmResponse(searchResults,question,repo.fullName);
+    const {answer,sources} = await getLlmResponse(searchResults,question,repo.fullName,history);
     
      await prisma.chat.create({
       data: {

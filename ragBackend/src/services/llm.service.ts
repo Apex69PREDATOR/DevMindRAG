@@ -5,8 +5,7 @@ export interface llmResponse {
     sources : {name : string, file : string, lines : {start : number, end : number},type : string, score : number}[];
 };
 
-export  async function getLlmResponse(retrivedChunks: SearchResults[],question:string,repo:string): Promise<llmResponse> {
-    const systemBehavior = `You are DevMind, an expert AI assistant that answers questions about software codebases.
+const systemBehavior = (repo:string) => `You are DevMind, an expert AI assistant that answers questions about software codebases.
 
 You have been given relevant code chunks retrieved from the repository "${repo}". Your job is to answer the developer's question accurately and concisely based ONLY on the provided code context comming from the vector database.
 
@@ -18,7 +17,11 @@ Rules:
 - Format code references like this: \`functionName\` in \`src/path/to/file.cpp\`
 - Keep answers concise but complete. Developers value precision over verbosity.
 - If the question is unrelated to the provided code, politely state that you cannot answer it based on the given context.
-- If there is no proper name in any chunk try to answer based on the first few chunks with the most relevance score.`;
+- If there is no proper name in any chunk try to answer based on the first few chunks with the most relevance score.
+Earlier messages are the conversation so far. Use them to resolve references like "that function" or "the previous one" or something similar. The code context in the latest message is the authoritative source for facts.
+`;
+
+export  async function getLlmResponse(retrivedChunks: SearchResults[],question:string,repo:string,history:{question:string,answer:string}[]): Promise<llmResponse> {
 
 const context = retrivedChunks.map((chunk,idx)=>`
 [Source ${idx+1}]
@@ -40,21 +43,18 @@ Question : ${question}
 
 Please provide a clear and concise answer to the developer's question based solely on the provided code context.
 `;
+
+    const historyMessages  =  history.flatMap(h=>[{role:'user' as const, content:h.question},{role:'assistant' as const , content:h.answer}])
     
     const response = await openaiClient.chat.completions.create({
         model: "gpt-4o-mini",
         
         messages: [
-            {
-                role: "user",
-                content: userMessage,
-            },
-            {
-                role: "system",
-                content: systemBehavior
-            },
-        ],
-        
+  { role: "system", content: systemBehavior(repo) },
+  ...historyMessages,
+  { role: "user", content: userMessage },
+]
+
     });
 
     return {
