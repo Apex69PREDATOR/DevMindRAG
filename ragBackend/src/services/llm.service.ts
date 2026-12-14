@@ -47,8 +47,8 @@ Please provide a clear and concise answer to the developer's question based sole
     const historyMessages  =  history.flatMap(h=>[{role:'user' as const, content:h.question},{role:'assistant' as const , content:h.answer}])
     
     const response = await openaiClient.chat.completions.create({
-        model: "gpt-4o-mini",
-        
+        model: "gpt-6-luna",
+
         messages: [
   { role: "system", content: systemBehavior(repo) },
   ...historyMessages,

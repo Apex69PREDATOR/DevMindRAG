@@ -13,7 +13,7 @@ const repoUrlSchema = z.object({
     repoUrl: z.url(),
 });
 
-const BATCH_SIZE = 10;
+const BATCH_SIZE = 20;
 
 
 export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
@@ -52,7 +52,7 @@ export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
          const chunks =  generateChunksFromFile(batchFiles,repoRecord.id);
          if(!chunks || chunks.length<1)
             return
-         const EMBED_BATCH = 25; // small sub-batches
+         const EMBED_BATCH = 50; // small sub-batches
         for (let j = 0; j < chunks.length; j += EMBED_BATCH) {
     const subBatch = chunks.slice(j, j + EMBED_BATCH);
     const embedded = await embedCodeChunk(subBatch);
@@ -129,7 +129,7 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
   const chunks = generateChunksFromFile(batchFiles, repoRecord.id);
   if (!chunks || chunks.length < 1) return;
 
-  const EMBED_BATCH = 30; // small sub-batches
+  const EMBED_BATCH = 100; // small sub-batches
   for (let j = 0; j < chunks.length; j += EMBED_BATCH) {
     const subBatch = chunks.slice(j, j + EMBED_BATCH);
     const embedded = await embedCodeChunk(subBatch);
