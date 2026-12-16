@@ -1,4 +1,5 @@
 import { Octokit } from "@octokit/rest";
+import prisma from "../config/prisma";
 
 
 export interface RawFile{
@@ -167,16 +168,51 @@ export const fetchAndProcessRepo = async(pat:string,repoUrl:string,batchSize:num
   const ocktokit = new Octokit({auth:pat});
   const {owner,repo} = parseOwnerAndRepo(repoUrl);
   const [metaData,filePaths] = await Promise.all([fetchRepoMetaData(ocktokit,repo,owner),fetchFileList(ocktokit,owner,repo)]);
-   
-  for (let i=0;i<filePaths.length;i+=batchSize){
+
+  let checkpoint = await prisma.repository.findUnique({where:{fullName:metaData.fullname,status:'failed'},select:{checkpoint:true}}).then(res=>res?.checkpoint || 0);
+  
+  for (let i=checkpoint;i<filePaths.length;i+=batchSize){
 
     const batch = filePaths.slice(i,i+batchSize);
-
+    while(true){
+      try{
     const filesWithContent = await Promise.all(batch.map(path=>(fetchFileContent(ocktokit,repo,owner,path))));
 
     const validFiles = filesWithContent.filter((f):f is RawFile=>f!==null);
 
     await onBatch(validFiles);
+    break;
+      }
+      catch(error:any){
+        if(error.status!== 403) throw error;
+
+        console.error("Error fetching batch, retrying...",error);
+
+        const headers = error.response?.headers ?? {};
+const message = String(error.message ?? "");
+
+const isRateLimit =
+  error.status === 429 ||
+  (error.status === 403 &&
+    (headers["retry-after"] != null ||
+      headers["x-ratelimit-remaining"] === "0" ||
+      /rate limit|abuse detection/i.test(message)));
+
+     if (!isRateLimit) throw error;
+
+      // Wait, then retry this batch.
+
+      const retryAfter = Number(headers["retry-after"]);
+      const resetAt = Number(headers["x-ratelimit-reset"]);
+      const waitMs = retryAfter
+        ? retryAfter * 1000
+        : resetAt
+          ? Math.max(0, resetAt * 1000 - Date.now()) + 1000
+          : 60_000;
+
+      await new Promise(resolve => setTimeout(resolve, waitMs));
+      }
+    }
     
     console.log(`📂 Fetched files ${i + 1}–${Math.min(i + batchSize, filePaths.length)} of ${filePaths.length}`);
 

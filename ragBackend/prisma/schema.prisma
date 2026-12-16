@@ -27,6 +27,7 @@ model Repository{
     name String
     fullName String @unique
     status String @default("pending")
+    checkpoint Int @default(0)
     chunksCount Int @default(0)
     lastSyncedAt DateTime?
     isPrivate Boolean @default(false)

@@ -46,6 +46,7 @@ export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
   try{
 
      let total_chunks = 0;
+     let checkpoint = 0;
      
       const metaData = await fetchAndProcessRepo(accessToken,repoUrl,BATCH_SIZE,async (batchFiles)=>{
          
@@ -60,10 +61,10 @@ export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
     total_chunks += subBatch.length;
     if (global.gc) global.gc();
   }
+         checkpoint += batchFiles.length;
 
-         await retry_db_operation(() => prisma.repository.update({where:{id:repoRecord.id},data:{chunksCount:total_chunks}})).catch(err=>console.log("updating chunk count failed",err)
+         await retry_db_operation(() => prisma.repository.update({where:{id:repoRecord.id},data:{chunksCount:total_chunks, checkpoint}})).catch(err=>console.log("updating chunk count failed",err)
          );
-
          if (global.gc) global.gc(); 
       })
 
@@ -72,7 +73,8 @@ export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
         isPrivate:metaData.isPrivate,
         isStale:false,
         lastSyncedAt: new Date(),
-        lastCommitAt: metaData.latestCommit
+        lastCommitAt: metaData.latestCommit,
+        checkpoint
       }}));
 
       console.log(`✅ Ingestion complete for ${fullName}`);
@@ -97,9 +99,6 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
         return
     }
     const allRepo  = await retry_db_operation(() =>prisma.repository.findMany());
-    console.log("all repo",allRepo);
-
-    console.log("id",id);
     
     
     const repoRecord = await retry_db_operation(() => prisma.repository.findUnique({where:{id:repoId,userId:id}}))
@@ -124,7 +123,8 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
     await deleteChunks(repoRecord.id); 
           const repoUrl = `https://github.com/${repoRecord.fullName}`;
           let total_chunks = 0;
-     
+          let checkpoint = 0;
+
       const metaData = await fetchAndProcessRepo(accessToken,repoUrl,BATCH_SIZE,async (batchFiles) => {
   const chunks = generateChunksFromFile(batchFiles, repoRecord.id);
   if (!chunks || chunks.length < 1) return;
@@ -141,9 +141,11 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
   // Clear chunks array after processing
   chunks.length = 0;
 
+  checkpoint += batchFiles.length;
+
   await retry_db_operation(() => prisma.repository.update({
     where: { id: repoRecord.id },
-    data:  { chunksCount: total_chunks }
+    data:  { chunksCount: total_chunks, checkpoint }
   })).catch(err=>console.log("error updating chunk count",err)
   );
 })
@@ -153,7 +155,8 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
         isPrivate:metaData.isPrivate,
         isStale:false,
         lastSyncedAt: new Date(),
-        lastCommitAt: metaData.latestCommit
+        lastCommitAt: metaData.latestCommit,
+        checkpoint
       }
       }));
 
