@@ -53,7 +53,7 @@ export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
          const chunks =  generateChunksFromFile(batchFiles,repoRecord.id);
          if(!chunks || chunks.length<1)
             return
-         const EMBED_BATCH = 200; // small sub-batches
+         const EMBED_BATCH = 300; // small sub-batches
         for (let j = 0; j < chunks.length; j += EMBED_BATCH) {
     const subBatch = chunks.slice(j, j + EMBED_BATCH);
     const embedded = await embedCodeChunk(subBatch);
@@ -66,7 +66,7 @@ export const ingestRepo = async (req:Request,res:Response):Promise<void>=>{
          await retry_db_operation(() => prisma.repository.update({where:{id:repoRecord.id},data:{chunksCount:total_chunks, checkpoint}})).catch(err=>console.log("updating chunk count failed",err)
          );
          if (global.gc) global.gc(); 
-      })
+      },checkpoint)
 
       await retry_db_operation(() => prisma.repository.update({where:{id:repoRecord.id},data:{
         status:"ingested",
@@ -98,7 +98,6 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
         res.status(401).json({error:"Unauthorized"})
         return
     }
-    const allRepo  = await retry_db_operation(() =>prisma.repository.findMany());
     
     
     const repoRecord = await retry_db_operation(() => prisma.repository.findUnique({where:{id:repoId,userId:id}}))
@@ -107,11 +106,6 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
         return
     }
 
-    await retry_db_operation(() => prisma.repository.update({
-        where: { id: repoRecord.id },
-        data: { status: "ingesting" },
-    }));
-
     res.status(200).json({message:`Re-sync of repository ${repoRecord.fullName} has started.`,id:repoRecord.id});
 
     console.log(`Re-sync of repository ${repoRecord.fullName} has started.`);
@@ -119,17 +113,19 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
 
 
     try{
+   if(repoRecord.status === "ingested")
+       await deleteChunks(repoRecord.id); 
+       
+       let checkpoint =  (repoRecord.status==='failed' || repoRecord.status==='ingesting')?repoRecord.checkpoint:0
 
-    await deleteChunks(repoRecord.id); 
           const repoUrl = `https://github.com/${repoRecord.fullName}`;
           let total_chunks = 0;
-          let checkpoint = 0;
 
       const metaData = await fetchAndProcessRepo(accessToken,repoUrl,BATCH_SIZE,async (batchFiles) => {
   const chunks = generateChunksFromFile(batchFiles, repoRecord.id);
   if (!chunks || chunks.length < 1) return;
 
-  const EMBED_BATCH = 200; // small sub-batches
+  const EMBED_BATCH = 300; // small sub-batches
   for (let j = 0; j < chunks.length; j += EMBED_BATCH) {
     const subBatch = chunks.slice(j, j + EMBED_BATCH);
     const embedded = await embedCodeChunk(subBatch);
@@ -148,7 +144,7 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
     data:  { chunksCount: total_chunks, checkpoint }
   })).catch(err=>console.log("error updating chunk count",err)
   );
-})
+},checkpoint)
 
       await retry_db_operation(() => prisma.repository.update({where:{id:repoRecord.id},data:{
         status:"ingested",

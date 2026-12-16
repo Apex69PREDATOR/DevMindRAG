@@ -164,12 +164,16 @@ const fetchRepoMetaData  = async(ocktokit: Octokit, repo: string, owner: string)
      }
 }
 
-export const fetchAndProcessRepo = async(pat:string,repoUrl:string,batchSize:number,onBatch : (files:RawFile[])=>Promise<void>):Promise<RepoMetaData>=>{
+export const fetchAndProcessRepo = async(pat:string,repoUrl:string,batchSize:number,onBatch : (files:RawFile[])=>Promise<void>,checkpoint:number):Promise<RepoMetaData>=>{
   const ocktokit = new Octokit({auth:pat});
   const {owner,repo} = parseOwnerAndRepo(repoUrl);
   const [metaData,filePaths] = await Promise.all([fetchRepoMetaData(ocktokit,repo,owner),fetchFileList(ocktokit,owner,repo)]);
+  
+  let update = await prisma.repository.update({where:{fullName:metaData.fullname},data:{status:'ingesting'}})
+  
 
-  let checkpoint = await prisma.repository.findUnique({where:{fullName:metaData.fullname,status:'failed'},select:{checkpoint:true}}).then(res=>res?.checkpoint || 0);
+  console.log(`Starting to fetch files from ${metaData.fullname}. Total files: ${filePaths.length}. Starting from checkpoint: ${checkpoint}`);
+  
   
   for (let i=checkpoint;i<filePaths.length;i+=batchSize){
 
