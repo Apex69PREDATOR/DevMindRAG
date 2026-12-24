@@ -55,8 +55,8 @@ const formatTimeDiff = (oldtime:Date,newtime:Date):string=>{
     const hrdiff = Math.floor(mindiff/60);
     const daydiff = Math.floor(hrdiff/24);
 
-    if(daydiff>0) return `${daydiff} ${daydiff>1?'s':""}`
-    if(hrdiff>0) return `${hrdiff} ${hrdiff>1?'s':""}`
-    if(mindiff>0) return `${mindiff} ${mindiff>1?'s':""}`
+    if(daydiff>0) return `${daydiff} ${daydiff>1?'days':""}`
+    if(hrdiff>0) return `${hrdiff} ${hrdiff>1?'hours':""}`
+    if(mindiff>0) return `${mindiff} ${mindiff>1?'minutes':""}`
     return "moments"
 }
