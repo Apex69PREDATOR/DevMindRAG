@@ -227,6 +227,7 @@ export default function Home() {
   }, [user]);
 
   useEffect(() => {
+    if (!user) return;
     if (activeView !== "chat" || !selectedRepo || selectedRepo.status !== "ingested") {
       setChatMessages([]);
       return;
