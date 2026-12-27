@@ -170,6 +170,8 @@ export default function Home() {
   const selectedRepo = repositories.find((repo) => repo.id === selectedRepoId) ?? null;
   const readyCount = repositories.filter((repo) => repo.status === "ingested").length;
   const totalChunks = repositories.reduce((total, repo) => total + (repo.chunksCount || 0), 0);
+  const chatRepoId = selectedRepo?.id;
+  const chatRepoStatus = selectedRepo?.status;
   const visibleRepos = useMemo(
     () => repositories.filter((repo) => repo.fullName.toLowerCase().includes(filter.toLowerCase())),
     [filter, repositories],
@@ -227,14 +229,15 @@ export default function Home() {
   }, [user]);
 
   useEffect(() => {
-    if (activeView !== "chat" || !selectedRepo || selectedRepo.status !== "ingested") {
+    if (activeView !== "chat" || !chatRepoId || chatRepoStatus !== "ingested") {
       setChatMessages([]);
+      setChatLoading(false);
       return;
     }
     let active = true;
     setChatLoading(true);
     request<{ chatHistory: Array<{ question: string; answer: string; source?: unknown }> }>(
-      `/api/chat/${selectedRepo.id}/history`,
+      `/api/chat/${chatRepoId}/history`,
     )
       .then(({ chatHistory }) => {
         if (active) setChatMessages(toMessages(chatHistory));
@@ -248,7 +251,7 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [activeView, selectedRepo]);
+  }, [activeView, chatRepoId, chatRepoStatus]);
 
   async function handleAddRepository(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
