@@ -30,6 +30,107 @@ type Message = {
   sources?: Source[];
 };
 
+const CODE_KEYWORDS = new Set([
+  "async", "await", "break", "case", "catch", "class", "const", "continue", "def", "do", "else", "enum",
+  "export", "extends", "fn", "for", "from", "func", "function", "if", "implements", "import", "in",
+  "interface", "let", "match", "new", "package", "private", "protected", "public", "return", "static",
+  "struct", "switch", "throw", "try", "type", "use", "var", "while", "yield",
+]);
+
+function CodeBlock({ code, language }: { code: string; language: string }) {
+  const [copyLabel, setCopyLabel] = useState("Copy");
+  const tokens: Array<{ text: string; kind: string }> = [];
+  const tokenPattern = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(true|false|null|undefined|None|nil|True|False)\b|\b(\d+(?:\.\d+)?)\b|([A-Za-z_$][\w$]*)(?=\s*\()|([A-Za-z_$][\w$]*)/g;
+  let lastIndex = 0;
+
+  for (const match of code.matchAll(tokenPattern)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) tokens.push({ text: code.slice(lastIndex, index), kind: "" });
+    const text = match[0];
+    let kind = "";
+    if (match[1]) kind = "code-comment";
+    else if (match[2]) kind = "code-string";
+    else if (match[3]) kind = "code-literal";
+    else if (match[4]) kind = "code-number";
+    else if (match[5]) kind = "code-function";
+    else if (match[6] && CODE_KEYWORDS.has(text)) kind = "code-keyword";
+    tokens.push({ text, kind });
+    lastIndex = index + text.length;
+  }
+  if (lastIndex < code.length) tokens.push({ text: code.slice(lastIndex), kind: "" });
+
+  const lines: Array<Array<React.ReactNode>> = [[]];
+  tokens.forEach((token, tokenIndex) => {
+    token.text.split("\n").forEach((part, partIndex, parts) => {
+      if (part) {
+        lines[lines.length - 1].push(
+          token.kind
+            ? <span className={token.kind} key={`${tokenIndex}-${partIndex}`}>{part}</span>
+            : part,
+        );
+      }
+      if (partIndex < parts.length - 1) lines.push([]);
+    });
+  });
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopyLabel("Copied");
+      window.setTimeout(() => setCopyLabel("Copy"), 1500);
+    } catch {
+      setCopyLabel("Copy failed");
+      window.setTimeout(() => setCopyLabel("Copy"), 2000);
+    }
+  }
+
+  return (
+    <div className="code-block">
+      <div className="code-toolbar">
+        <span className="code-language">{language || "code"}</span>
+        <button className="code-copy" type="button" onClick={() => void copyCode()}>{copyLabel}</button>
+      </div>
+      <pre className="code-pre"><code>{lines.map((parts, index) => (
+        <span className="code-line" key={index}><span className="code-line-number">{index + 1}</span><span className="code-line-content">{parts.length ? parts : "\u00a0"}</span></span>
+      ))}</code></pre>
+    </div>
+  );
+}
+
+function MessageText({ text }: { text: string }) {
+  const segments: Array<{ type: "prose" | "code"; text: string; language?: string }> = [];
+  const fencePattern = /```([^\r\n`]*)\r?\n([\s\S]*?)(?:```|$)/g;
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(fencePattern)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) segments.push({ type: "prose", text: text.slice(lastIndex, index) });
+    segments.push({ type: "code", language: match[1].trim(), text: match[2].replace(/\n$/, "") });
+    lastIndex = index + match[0].length;
+  }
+  if (lastIndex < text.length || segments.length === 0) {
+    segments.push({ type: "prose", text: text.slice(lastIndex) });
+  }
+
+  return (
+    <div className="message-text">
+      {segments.map((segment, index) => {
+        if (segment.type === "code") {
+          return <CodeBlock code={segment.text} language={segment.language ?? ""} key={`code-${index}`} />;
+        }
+        const parts = segment.text.split(/(`[^`\n]+`)/g);
+        return (
+          <p key={`prose-${index}`}>{parts.map((part, partIndex) => (
+            part.startsWith("`") && part.endsWith("`")
+              ? <code className="inline-code" key={partIndex}>{part.slice(1, -1)}</code>
+              : part
+          ))}</p>
+        );
+      })}
+    </div>
+  );
+}
+
 class ApiError extends Error {
   constructor(
     message: string,
@@ -498,7 +599,7 @@ export default function Home() {
                       ) : chatMessages.map((message, index) => (
                         <article className={`message message-${message.role}`} key={`${message.role}-${index}`}>
                           <span className={`message-avatar ${message.role === "assistant" ? "assistant-avatar" : ""}`}>{message.role === "assistant" ? <Icon name="spark" size={16} /> : user.email.slice(0, 1).toUpperCase()}</span>
-                          <div className="message-content"><span className="message-author">{message.role === "assistant" ? "DevMind" : "You"}</span><p>{message.text}</p>
+                          <div className="message-content"><span className="message-author">{message.role === "assistant" ? "DevMind" : "You"}</span><MessageText text={message.text} />
                             {!!message.sources?.length && <div className="source-list"><span className="source-label">SOURCES</span>{message.sources.map((source, sourceIndex) => <span className="source-chip" key={`${sourceTitle(source, sourceIndex)}-${sourceIndex}`}><Icon name="repo" size={12} />{sourceTitle(source, sourceIndex)}</span>)}</div>}
                           </div>
                         </article>
