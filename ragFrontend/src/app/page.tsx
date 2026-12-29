@@ -255,6 +255,7 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState(true);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repositoriesLoading, setRepositoriesLoading] = useState(false);
+  const [resyncingRepoIds, setResyncingRepoIds] = useState<Set<string>>(() => new Set());
   const [activeView, setActiveView] = useState<"repositories" | "chat">("repositories");
   const [selectedRepoId, setSelectedRepoId] = useState("");
   const [filter, setFilter] = useState("");
@@ -414,7 +415,11 @@ export default function Home() {
   }
 
   async function handleRepositoryAction(repo: Repository, action: "delete" | "resync") {
+    if (action === "resync" && (repo.status === "ingesting" || resyncingRepoIds.has(repo.id))) return;
     setError("");
+    if (action === "resync") {
+      setResyncingRepoIds((current) => new Set(current).add(repo.id));
+    }
     try {
       if (action === "delete") {
         await request(`/api/repo/${repo.id}`, { method: "DELETE" });
@@ -426,6 +431,14 @@ export default function Home() {
       await loadRepositories();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not ${action} repository.`);
+    } finally {
+      if (action === "resync") {
+        setResyncingRepoIds((current) => {
+          const next = new Set(current);
+          next.delete(repo.id);
+          return next;
+        });
+      }
     }
   }
 
@@ -564,7 +577,18 @@ export default function Home() {
                       <div className="repo-synced"><span>Last indexed</span><strong>{displayDate(repo.lastSyncedAt)}</strong></div>
                       <div className="repo-actions">
                         {repo.status === "ingested" && <button className="button button-small button-dark" onClick={() => { setSelectedRepoId(repo.id); setActiveView("chat"); }}><Icon name="chat" size={15} /> Ask</button>}
-                        {(repo.status === "failed" || repo.isStale) && <button className="icon-button" title="Re-index repository" onClick={() => void handleRepositoryAction(repo, "resync")}><Icon name="refresh" size={16} /></button>}
+                        <button
+                          className="button button-small button-secondary"
+                          disabled={repo.status === "ingesting" || resyncingRepoIds.has(repo.id)}
+                          title={repo.status === "ingesting" ? "Indexing is already in progress" : "Re-index repository"}
+                          onClick={() => {
+                            if (window.confirm(`Re-index ${repo.fullName}? Its current code index will be replaced.`)) {
+                              void handleRepositoryAction(repo, "resync");
+                            }
+                          }}
+                        >
+                          <Icon name="refresh" size={14} />{repo.status === "ingesting" || resyncingRepoIds.has(repo.id) ? "Indexing" : "Re-index"}
+                        </button>
                         <button className="icon-button danger-hover" title="Remove repository" onClick={() => { if (window.confirm(`Remove ${repo.fullName} and its chat history?`)) void handleRepositoryAction(repo, "delete"); }}><Icon name="trash" size={16} /></button>
                       </div>
                     </article>
