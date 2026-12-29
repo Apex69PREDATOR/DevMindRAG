@@ -192,7 +192,11 @@ a { color: inherit; text-decoration: none; }
 .code-comment { color: #718578; font-style: italic; }
 .source-list { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .source-label { color: #9aa59e; font: 9px var(--mono); letter-spacing: .6px; margin-right: 2px; }
-.source-chip { align-items: center; background: #f5f8f5; border: 1px solid #e8eee9; border-radius: 5px; color: #607469; display: inline-flex; font: 9px var(--mono); gap: 5px; max-width: 260px; overflow: hidden; padding: 5px 7px; text-overflow: ellipsis; white-space: nowrap; }
+.source-chip { align-items: center; background: #f5f8f5; border: 1px solid #e8eee9; border-radius: 5px; color: #607469; display: inline-flex; font: 9px var(--mono); gap: 5px; max-width: 260px; overflow: hidden; padding: 5px 7px; text-decoration: none; text-overflow: ellipsis; transition: background .16s, border-color .16s, box-shadow .16s, color .16s, transform .16s; white-space: nowrap; }
+.source-chip[href] { cursor: pointer; }
+.source-chip[href]:hover { background: #eaf5ed; border-color: #bedac5; box-shadow: 0 3px 9px rgba(37, 105, 61, .1); color: #32734b; transform: translateY(-1px); }
+.source-chip[href]:active { box-shadow: none; transform: translateY(0) scale(.97); }
+.source-chip[href]:focus-visible { outline: 2px solid #4d9d65; outline-offset: 2px; }
 .typing-indicator { align-items: center; color: #9aa59e; display: flex; font-size: 10px; gap: 10px; margin-bottom: 16px; }
 .typing-dots { display: flex; gap: 3px; }
 .typing-dots i { animation: dot 1.2s infinite ease-in-out; background: #78ae87; border-radius: 50%; height: 5px; width: 5px; }

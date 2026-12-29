@@ -238,6 +238,46 @@ function sourceTitle(source: Source, index: number) {
   return title;
 }
 
+function sourceGithubUrl(repoFullName: string, source: Source) {
+  const [owner, repo, ...extraRepoParts] = repoFullName.split("/");
+  const file = source.file;
+  if (
+    extraRepoParts.length > 0 ||
+    !/^[A-Za-z0-9_.-]+$/.test(owner) ||
+    !/^[A-Za-z0-9_.-]+$/.test(repo) ||
+    typeof file !== "string" ||
+    file.startsWith("/") ||
+    file.includes("\\")
+  ) {
+    return null;
+  }
+
+  const pathParts = file.split("/");
+  if (pathParts.some((part) => !part || part === "." || part === ".." || /[\u0000-\u001f]/.test(part))) {
+    return null;
+  }
+
+  const lines = source.lines;
+  let lineFragment = "";
+  if (
+    typeof lines === "object" &&
+    lines !== null &&
+    "start" in lines &&
+    typeof lines.start === "number" &&
+    Number.isInteger(lines.start) &&
+    lines.start > 0
+  ) {
+    const end = "end" in lines && typeof lines.end === "number" &&
+      Number.isInteger(lines.end) && lines.end >= lines.start
+      ? lines.end
+      : lines.start;
+    lineFragment = `#L${lines.start}${end > lines.start ? `-L${end}` : ""}`;
+  }
+
+  const encodedPath = pathParts.map((part) => encodeURIComponent(part)).join("/");
+  return `https://github.com/${owner}/${repo}/blob/HEAD/${encodedPath}${lineFragment}`;
+}
+
 function toMessages(history: Array<{ question: string; answer: string; source?: unknown }>): Message[] {
   return history.flatMap((entry) => {
     const sources = Array.isArray(entry.source)
@@ -624,7 +664,13 @@ export default function Home() {
                         <article className={`message message-${message.role}`} key={`${message.role}-${index}`}>
                           <span className={`message-avatar ${message.role === "assistant" ? "assistant-avatar" : ""}`}>{message.role === "assistant" ? <Icon name="spark" size={16} /> : user.email.slice(0, 1).toUpperCase()}</span>
                           <div className="message-content"><span className="message-author">{message.role === "assistant" ? "DevMind" : "You"}</span><MessageText text={message.text} />
-                            {!!message.sources?.length && <div className="source-list"><span className="source-label">SOURCES</span>{message.sources.map((source, sourceIndex) => <span className="source-chip" key={`${sourceTitle(source, sourceIndex)}-${sourceIndex}`}><Icon name="repo" size={12} />{sourceTitle(source, sourceIndex)}</span>)}</div>}
+                            {!!message.sources?.length && <div className="source-list"><span className="source-label">SOURCES</span>{message.sources.map((source, sourceIndex) => {
+                              const title = sourceTitle(source, sourceIndex);
+                              const href = selectedRepo ? sourceGithubUrl(selectedRepo.fullName, source) : null;
+                              return href
+                                ? <a className="source-chip" href={href} target="_blank" rel="noopener noreferrer" key={`${title}-${sourceIndex}`} title={`Open ${title} on GitHub`}><Icon name="repo" size={12} />{title}</a>
+                                : <span className="source-chip" key={`${title}-${sourceIndex}`}><Icon name="repo" size={12} />{title}</span>;
+                            })}</div>}
                           </div>
                         </article>
                       ))}
