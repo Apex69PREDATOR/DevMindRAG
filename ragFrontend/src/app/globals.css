@@ -132,6 +132,11 @@ a { color: inherit; text-decoration: none; }
 .repo-synced { display: grid; gap: 5px; min-width: 98px; }
 .repo-synced span { color: #a1aaa5; font-size: 9px; }
 .repo-synced strong { color: #69786f; font-size: 10px; font-weight: 500; }
+.repo-freshness { color: #929e96; display: grid; font-size: 9px; gap: 4px; min-width: 112px; }
+.repo-freshness small { color: #a2aaa4; font-size: 9px; }
+.repo-freshness-current { color: #398057; }
+.repo-freshness-stale { color: #a96b2d; font-weight: 600; }
+.repo-freshness-stale small { color: #b17a43; font-weight: 400; }
 .repo-actions { align-items: center; display: flex; gap: 5px; margin-left: 9px; }
 .icon-button { align-items: center; background: transparent; border: 1px solid transparent; border-radius: 6px; color: #93a098; display: inline-flex; height: 31px; justify-content: center; width: 31px; }
 .icon-button:hover { background: #f3f6f4; border-color: #e7ece8; color: #40594a; }
@@ -254,6 +259,7 @@ kbd { background: #f4f6f4; border: 1px solid #e8ece8; border-radius: 3px; color:
   .topbar { padding: 0 28px; }
   .content { padding: 38px 28px 48px; }
   .repo-synced { display: none; }
+  .repo-freshness { min-width: 100px; }
 }
 
 @media (max-width: 760px) {
@@ -286,6 +292,7 @@ kbd { background: #f4f6f4; border: 1px solid #e8ece8; border-radius: 3px; color:
   .repository-row { flex-wrap: wrap; gap: 10px; padding: 13px 12px; }
   .repo-main { flex: 1; }
   .repo-metrics { margin-left: 48px; min-width: 120px; }
+  .repo-freshness { margin-left: 42px; min-width: auto; width: calc(100% - 42px); }
   .repo-actions { margin-left: auto; }
   .chat-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
   .repo-picker-wrap { width: 100%; }

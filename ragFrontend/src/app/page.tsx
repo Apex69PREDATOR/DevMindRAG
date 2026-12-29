@@ -22,6 +22,14 @@ type Repository = {
   isStale: boolean;
 };
 
+type RepositoryFreshness = {
+  isStale: boolean;
+  lastSyncedAt: string | null;
+  lastCommitedAt: string | null;
+  behindBy: string | null;
+  message: string;
+};
+
 type Source = Record<string, unknown>;
 
 type Message = {
@@ -296,6 +304,8 @@ export default function Home() {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repositoriesLoading, setRepositoriesLoading] = useState(false);
   const [resyncingRepoIds, setResyncingRepoIds] = useState<Set<string>>(() => new Set());
+  const [freshnessByRepoId, setFreshnessByRepoId] = useState<Record<string, RepositoryFreshness>>({});
+  const [checkingFreshnessRepoIds, setCheckingFreshnessRepoIds] = useState<Set<string>>(() => new Set());
   const [activeView, setActiveView] = useState<"repositories" | "chat">("repositories");
   const [selectedRepoId, setSelectedRepoId] = useState("");
   const [filter, setFilter] = useState("");
@@ -459,6 +469,11 @@ export default function Home() {
     setError("");
     if (action === "resync") {
       setResyncingRepoIds((current) => new Set(current).add(repo.id));
+      setFreshnessByRepoId((current) => {
+        const next = { ...current };
+        delete next[repo.id];
+        return next;
+      });
     }
     try {
       if (action === "delete") {
@@ -479,6 +494,27 @@ export default function Home() {
           return next;
         });
       }
+    }
+  }
+
+  async function handleCheckFreshness(repo: Repository) {
+    if (repo.status === "ingesting" || checkingFreshnessRepoIds.has(repo.id)) return;
+    setError("");
+    setCheckingFreshnessRepoIds((current) => new Set(current).add(repo.id));
+    try {
+      const result = await request<RepositoryFreshness>(`/api/repo/${repo.id}/staleness`);
+      setFreshnessByRepoId((current) => ({ ...current, [repo.id]: result }));
+      setRepositories((current) => current.map((item) =>
+        item.id === repo.id ? { ...item, isStale: result.isStale } : item,
+      ));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not check ${repo.fullName} freshness.`);
+    } finally {
+      setCheckingFreshnessRepoIds((current) => {
+        const next = new Set(current);
+        next.delete(repo.id);
+        return next;
+      });
     }
   }
 
@@ -615,8 +651,26 @@ export default function Home() {
                       </div>
                       <div className="repo-metrics"><span className="status-pill"><i className={`status-dot status-${repo.status}`} />{repo.status === "ingested" ? "Ready" : repo.status === "ingesting" ? "Indexing" : repo.status === "failed" ? "Needs attention" : repo.status}</span><span>{repo.chunksCount.toLocaleString()} chunks</span></div>
                       <div className="repo-synced"><span>Last indexed</span><strong>{displayDate(repo.lastSyncedAt)}</strong></div>
+                      {(() => {
+                        const freshness = freshnessByRepoId[repo.id];
+                        const isStale = freshness?.isStale ?? repo.isStale;
+                        return (
+                          <div className={`repo-freshness ${isStale ? "repo-freshness-stale" : freshness ? "repo-freshness-current" : ""}`} aria-live="polite">
+                            <span>{checkingFreshnessRepoIds.has(repo.id) ? "Checking GitHub..." : isStale ? "Re-index recommended" : freshness ? "Up to date" : "Freshness not checked"}</span>
+                            {isStale && freshness?.lastCommitedAt && <small>Latest commit {displayDate(freshness.lastCommitedAt)}</small>}
+                          </div>
+                        );
+                      })()}
                       <div className="repo-actions">
                         {repo.status === "ingested" && <button className="button button-small button-dark" onClick={() => { setSelectedRepoId(repo.id); setActiveView("chat"); }}><Icon name="chat" size={15} /> Ask</button>}
+                        <button
+                          className="button button-small button-secondary"
+                          disabled={repo.status === "ingesting" || checkingFreshnessRepoIds.has(repo.id)}
+                          onClick={() => void handleCheckFreshness(repo)}
+                          title="Compare the indexed version with the latest GitHub commit"
+                        >
+                          <Icon name="clock" size={14} />{checkingFreshnessRepoIds.has(repo.id) ? "Checking" : "Check freshness"}
+                        </button>
                         <button
                           className="button button-small button-secondary"
                           disabled={repo.status === "ingesting" || resyncingRepoIds.has(repo.id)}
