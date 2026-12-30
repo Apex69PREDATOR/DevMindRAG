@@ -306,6 +306,7 @@ export default function Home() {
   const [resyncingRepoIds, setResyncingRepoIds] = useState<Set<string>>(() => new Set());
   const [freshnessByRepoId, setFreshnessByRepoId] = useState<Record<string, RepositoryFreshness>>({});
   const [checkingFreshnessRepoIds, setCheckingFreshnessRepoIds] = useState<Set<string>>(() => new Set());
+  const [checkingChatFreshness, setCheckingChatFreshness] = useState(false);
   const [activeView, setActiveView] = useState<"repositories" | "chat">("repositories");
   const [selectedRepoId, setSelectedRepoId] = useState("");
   const [filter, setFilter] = useState("");
@@ -324,6 +325,7 @@ export default function Home() {
   const totalChunks = repositories.reduce((total, repo) => total + (repo.chunksCount || 0), 0);
   const chatRepoId = selectedRepo?.id;
   const chatRepoStatus = selectedRepo?.status;
+  const selectedRepoFreshness = selectedRepo ? freshnessByRepoId[selectedRepo.id] : undefined;
   const visibleRepos = useMemo(
     () => repositories.filter((repo) => repo.fullName.toLowerCase().includes(filter.toLowerCase())),
     [filter, repositories],
@@ -400,6 +402,36 @@ export default function Home() {
       .finally(() => {
         if (active) setChatLoading(false);
       });
+    return () => {
+      active = false;
+    };
+  }, [activeView, chatRepoId, chatRepoStatus]);
+
+  useEffect(() => {
+    if (activeView !== "chat" || !chatRepoId || chatRepoStatus !== "ingested") {
+      setCheckingChatFreshness(false);
+      return;
+    }
+
+    let active = true;
+    setCheckingChatFreshness(true);
+    request<RepositoryFreshness>(`/api/repo/${chatRepoId}/staleness`)
+      .then((result) => {
+        if (!active) return;
+        setFreshnessByRepoId((current) => ({ ...current, [chatRepoId]: result }));
+        setRepositories((current) => current.map((repo) =>
+          repo.id === chatRepoId ? { ...repo, isStale: result.isStale } : repo,
+        ));
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "Could not check repository freshness.");
+        }
+      })
+      .finally(() => {
+        if (active) setCheckingChatFreshness(false);
+      });
+
     return () => {
       active = false;
     };
@@ -703,6 +735,36 @@ export default function Home() {
                   </select>
                 </div>
               </div>
+              {selectedRepo?.status === "ingested" && checkingChatFreshness && (
+                <div className="chat-freshness chat-freshness-checking" role="status">
+                  <Icon name="clock" size={17} /> Checking the latest GitHub commit...
+                </div>
+              )}
+              {selectedRepo?.status === "ingested" && !checkingChatFreshness && selectedRepoFreshness?.isStale && (
+                <div className="chat-freshness chat-freshness-warning" role="alert">
+                  <Icon name="clock" size={18} />
+                  <div className="chat-freshness-copy">
+                    <strong>This repo is behind the latest commit. Re-ingestion is recommended.</strong>
+                    {selectedRepoFreshness.lastCommitedAt && <span>Latest GitHub commit: {displayDate(selectedRepoFreshness.lastCommitedAt)}</span>}
+                  </div>
+                  <button
+                    className="button button-small button-reingest"
+                    disabled={resyncingRepoIds.has(selectedRepo.id)}
+                    onClick={() => {
+                      if (window.confirm(`Re-ingest ${selectedRepo.fullName}? Its current code index will be replaced.`)) {
+                        void handleRepositoryAction(selectedRepo, "resync");
+                      }
+                    }}
+                  >
+                    <Icon name="refresh" size={14} />{resyncingRepoIds.has(selectedRepo.id) ? "Starting..." : "Re-ingest"}
+                  </button>
+                </div>
+              )}
+              {selectedRepo?.status === "ingested" && !checkingChatFreshness && selectedRepoFreshness && !selectedRepoFreshness.isStale && (
+                <div className="chat-freshness chat-freshness-current" role="status">
+                  <Icon name="check" size={16} /> This repository is up to date with its latest GitHub commit.
+                </div>
+              )}
               <div className="chat-panel">
                 {!selectedRepo ? (
                   <div className="chat-empty"><span className="empty-icon"><Icon name="chat" size={22} /></span><h2>Choose a repository to begin</h2><p>First connect and index a repository. Then ask how your code works.</p><button className="button button-secondary" onClick={() => setAddOpen(true)}><Icon name="plus" size={16} /> Add repository</button></div>
