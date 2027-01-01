@@ -106,6 +106,16 @@ export const resyncRepo = async (req:Request,res:Response):Promise<void>=>{
         return
     }
 
+    if(repoRecord.status === "ingesting"){
+        res.status(409).json({error:`Repository ${repoRecord.fullName} is already being indexed.`})
+        return
+    }
+
+    await retry_db_operation(() => prisma.repository.update({
+        where:{id:repoRecord.id,userId:id},
+        data:{status:"ingesting"}
+    }))
+
     res.status(200).json({message:`Re-sync of repository ${repoRecord.fullName} has started.`,id:repoRecord.id});
 
     console.log(`Re-sync of repository ${repoRecord.fullName} has started.`);

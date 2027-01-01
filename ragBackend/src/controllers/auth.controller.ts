@@ -6,11 +6,8 @@ import { Request,Response } from "express";
 export const githubCallback = async (req:Request,res:Response)=>{
        
     const {user,accessToken} = req.user as any
-    console.log("github accessToken",accessToken);
     
     const token = jwt.sign({id:user.id,email:user.email,accessToken},process.env.JWT_SECRET as string,{expiresIn:"7d"});
-
-    console.log("token",token);
 
     res.cookie("token",token,{
         httpOnly:true,
@@ -19,7 +16,9 @@ export const githubCallback = async (req:Request,res:Response)=>{
         maxAge:7*24*60*60*1000 // 7 days
     }); 
 
-    res.status(200).json({message:"Login successful",});
+    const frontendUrl = new URL(process.env.FRONTEND_URL as string);
+    frontendUrl.searchParams.set("auth", "success");
+    res.redirect(frontendUrl.toString());
 
 }
 
@@ -29,6 +28,6 @@ export const logout = (req:Request,res:Response)=>{
 }
 
 export const getMe = (req:Request,res:Response)=>{
-    const user  = req.user as any;
-    res.status(200).json({user});
+    const {id,email} = req.user as {id:string,email:string};
+    res.status(200).json({user:{id,email}});
 }
