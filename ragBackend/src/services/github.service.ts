@@ -168,11 +168,17 @@ export const fetchAndProcessRepo = async(pat:string,repoUrl:string,batchSize:num
   const ocktokit = new Octokit({auth:pat});
   const {owner,repo} = parseOwnerAndRepo(repoUrl);
   const [metaData,filePaths] = await Promise.all([fetchRepoMetaData(ocktokit,repo,owner),fetchFileList(ocktokit,owner,repo)]);
+
+  if(filePaths.length>7000){
+    throw new Error(`Repository ${metaData.fullname} has too many files (${filePaths.length}). Maximum allowed is 7000.`);
+  }
   
   let update = await prisma.repository.update({where:{fullName:metaData.fullname},data:{status:'ingesting'}})
   
 
   console.log(`Starting to fetch files from ${metaData.fullname}. Total files: ${filePaths.length}. Starting from checkpoint: ${checkpoint}`);
+
+
   
   
   for (let i=checkpoint;i<filePaths.length;i+=batchSize){
