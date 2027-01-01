@@ -18,7 +18,8 @@ export const rewriteQuery = async (
             role : "system",
             content : "Rewrite the follow-up question as a standalone search query about a codebase," +
             "using the conversation to resolve pronouns and references." +
-            "If it is already standalone, return it unchanged. Output only the query.",
+            "If it is already standalone, return it unchanged. Output only the query." + 
+            "If the prompt is about explaining the codebase, add reference to readme or documentation files in the query.",
         }
       ]
     });
